@@ -13,10 +13,10 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package com.ioconnect2026.googlehomeapisampleapp.viewmodel.structures
+package com.mcpworkshop.googlehomeapisampleapp.viewmodel.structures
 
 import android.util.Log
-import com.ioconnect2026.googlehomeapisampleapp.viewmodel.devices.DeviceViewModel
+import com.mcpworkshop.googlehomeapisampleapp.viewmodel.devices.DeviceViewModel
 import com.google.home.Structure
 import com.google.home.createRoom
 import com.google.home.deleteRoom

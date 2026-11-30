@@ -13,7 +13,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package com.ioconnect2026.googlehomeapisampleapp.viewmodel.devices
+package com.mcpworkshop.googlehomeapisampleapp.viewmodel.devices
 
 import com.google.home.ConnectivityState
 import com.google.home.DeviceType

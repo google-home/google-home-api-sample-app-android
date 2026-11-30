@@ -13,7 +13,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package com.ioconnect2026.googlehomeapisampleapp.viewmodel
+package com.mcpworkshop.googlehomeapisampleapp.viewmodel
 
 import android.accounts.Account
 import android.content.Context
@@ -25,12 +25,12 @@ import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.ioconnect2026.googlehomeapisampleapp.BuildConfig
-import com.ioconnect2026.googlehomeapisampleapp.HomeClientProvider
-import com.ioconnect2026.googlehomeapisampleapp.MainActivity
-import com.ioconnect2026.googlehomeapisampleapp.viewmodel.devices.DeviceViewModel
-import com.ioconnect2026.googlehomeapisampleapp.viewmodel.structures.RoomViewModel
-import com.ioconnect2026.googlehomeapisampleapp.viewmodel.structures.StructureViewModel
+import com.mcpworkshop.googlehomeapisampleapp.BuildConfig
+import com.mcpworkshop.googlehomeapisampleapp.HomeClientProvider
+import com.mcpworkshop.googlehomeapisampleapp.MainActivity
+import com.mcpworkshop.googlehomeapisampleapp.viewmodel.devices.DeviceViewModel
+import com.mcpworkshop.googlehomeapisampleapp.viewmodel.structures.RoomViewModel
+import com.mcpworkshop.googlehomeapisampleapp.viewmodel.structures.StructureViewModel
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.home.HomeClient

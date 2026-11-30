@@ -13,7 +13,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package com.ioconnect2026.googlehomeapisampleapp
+package com.mcpworkshop.googlehomeapisampleapp
 
 import android.content.Context
 import android.os.Bundle
@@ -24,8 +24,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
-import com.ioconnect2026.googlehomeapisampleapp.view.HomeAppView
-import com.ioconnect2026.googlehomeapisampleapp.viewmodel.HomeAppViewModel
+import com.mcpworkshop.googlehomeapisampleapp.view.HomeAppView
+import com.mcpworkshop.googlehomeapisampleapp.viewmodel.HomeAppViewModel
 import com.google.home.HomeException
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject

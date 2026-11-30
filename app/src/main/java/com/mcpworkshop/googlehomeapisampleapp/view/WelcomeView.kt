@@ -13,7 +13,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package com.ioconnect2026.googlehomeapisampleapp.view
+package com.mcpworkshop.googlehomeapisampleapp.view
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ioconnect2026.googlehomeapisampleapp.R
+import com.mcpworkshop.googlehomeapisampleapp.R
 
 @Composable
 fun WelcomeView(onSignInWithGoogle: () -> Unit, onRequestPermissions: () -> Unit) {

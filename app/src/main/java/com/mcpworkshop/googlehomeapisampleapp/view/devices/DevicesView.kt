@@ -13,7 +13,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package com.ioconnect2026.googlehomeapisampleapp.view.devices
+package com.mcpworkshop.googlehomeapisampleapp.view.devices
 
 import android.content.Intent
 import android.util.Log
@@ -60,11 +60,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
-import com.ioconnect2026.googlehomeapisampleapp.R
-import com.ioconnect2026.googlehomeapisampleapp.viewmodel.HomeAppViewModel
-import com.ioconnect2026.googlehomeapisampleapp.viewmodel.devices.DeviceViewModel
-import com.ioconnect2026.googlehomeapisampleapp.viewmodel.structures.RoomViewModel
-import com.ioconnect2026.googlehomeapisampleapp.viewmodel.structures.StructureViewModel
+import com.mcpworkshop.googlehomeapisampleapp.R
+import com.mcpworkshop.googlehomeapisampleapp.viewmodel.HomeAppViewModel
+import com.mcpworkshop.googlehomeapisampleapp.viewmodel.devices.DeviceViewModel
+import com.mcpworkshop.googlehomeapisampleapp.viewmodel.structures.RoomViewModel
+import com.mcpworkshop.googlehomeapisampleapp.viewmodel.structures.StructureViewModel
 import kotlinx.coroutines.CoroutineScope
 
 const val TAG = "DevicesView"

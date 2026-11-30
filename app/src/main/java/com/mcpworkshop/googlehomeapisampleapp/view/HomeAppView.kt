@@ -13,7 +13,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package com.ioconnect2026.googlehomeapisampleapp.view
+package com.mcpworkshop.googlehomeapisampleapp.view
 
 import android.content.Intent
 import android.util.Log
@@ -54,14 +54,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.ioconnect2026.googlehomeapisampleapp.AccountSwitchProxyActivity
-import com.ioconnect2026.googlehomeapisampleapp.MainActivity
-import com.ioconnect2026.googlehomeapisampleapp.ui.theme.GoogleHomeAPISampleAppTheme
-import com.ioconnect2026.googlehomeapisampleapp.view.devices.DeviceView
-import com.ioconnect2026.googlehomeapisampleapp.view.devices.DevicesView
-import com.ioconnect2026.googlehomeapisampleapp.viewmodel.HomeAppViewModel
-import com.ioconnect2026.googlehomeapisampleapp.viewmodel.devices.DeviceViewModel
-import com.ioconnect2026.googlehomeapisampleapp.viewmodel.structures.RoomViewModel
+import com.mcpworkshop.googlehomeapisampleapp.AccountSwitchProxyActivity
+import com.mcpworkshop.googlehomeapisampleapp.MainActivity
+import com.mcpworkshop.googlehomeapisampleapp.ui.theme.GoogleHomeAPISampleAppTheme
+import com.mcpworkshop.googlehomeapisampleapp.view.devices.DeviceView
+import com.mcpworkshop.googlehomeapisampleapp.view.devices.DevicesView
+import com.mcpworkshop.googlehomeapisampleapp.viewmodel.HomeAppViewModel
+import com.mcpworkshop.googlehomeapisampleapp.viewmodel.devices.DeviceViewModel
+import com.mcpworkshop.googlehomeapisampleapp.viewmodel.structures.RoomViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 

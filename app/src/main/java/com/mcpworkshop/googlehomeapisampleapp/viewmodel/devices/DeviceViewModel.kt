@@ -13,10 +13,10 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package com.ioconnect2026.googlehomeapisampleapp.viewmodel.devices
+package com.mcpworkshop.googlehomeapisampleapp.viewmodel.devices
 
 import android.util.Log
-import com.ioconnect2026.googlehomeapisampleapp.HomeModule_ProvideSupportedTraitsFactory
+import com.mcpworkshop.googlehomeapisampleapp.HomeModule_ProvideSupportedTraitsFactory
 import com.google.home.ConnectivityState
 import com.google.home.DecommissionEligibility
 import com.google.home.DeviceType

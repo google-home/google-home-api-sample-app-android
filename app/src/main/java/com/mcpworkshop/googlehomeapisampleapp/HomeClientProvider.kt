@@ -13,7 +13,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package com.ioconnect2026.googlehomeapisampleapp
+package com.mcpworkshop.googlehomeapisampleapp
 
 import android.accounts.Account
 import android.content.Context

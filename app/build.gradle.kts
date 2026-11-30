@@ -9,11 +9,11 @@ plugins {
 }
 
 android {
-  namespace = "com.ioconnect2026.googlehomeapisampleapp"
+  namespace = "com.mcpworkshop.googlehomeapisampleapp"
   compileSdk = 36
 
   defaultConfig {
-    applicationId = "com.ioconnect2026.googlehomeapisampleapp"
+    applicationId = "com.mcpworkshop.googlehomeapisampleapp"
     minSdk = 29
     targetSdk = 36
     versionCode = 42
