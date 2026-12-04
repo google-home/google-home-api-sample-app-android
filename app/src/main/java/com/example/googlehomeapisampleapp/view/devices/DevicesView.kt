@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.example.googlehomeapisampleapp.FabricType
 import com.example.googlehomeapisampleapp.R
+import com.example.googlehomeapisampleapp.view.settings.LanguagePreferenceDialog
 import com.example.googlehomeapisampleapp.view.shared.TabbedMenuView
 import com.example.googlehomeapisampleapp.viewmodel.HomeAppViewModel
 import com.example.googlehomeapisampleapp.viewmodel.devices.DeviceViewModel
@@ -99,6 +100,7 @@ fun DevicesAccountButton(homeAppVM: HomeAppViewModel,
   val context = LocalContext.current
   var expanded by remember { mutableStateOf(false) }
   var structureSnapshotUuid by rememberSaveable { mutableStateOf<String?>(null) }
+  var showLanguagePreference by remember { mutableStateOf(false) }
   /**
    * UI Row containing:
    * - Account Icon Button: triggers a permission request using PermissionsManager.
@@ -171,6 +173,13 @@ fun DevicesAccountButton(homeAppVM: HomeAppViewModel,
           )
         }
       )
+      DropdownMenuItem(
+        text = { Text(stringResource(R.string.language_preference_title)) },
+        onClick = {
+          expanded = false
+          showLanguagePreference = true
+        }
+      )
       val isMultifacetEnabled by homeAppVM.isMultifacetEnabled.collectAsStateWithLifecycle()
       DropdownMenuItem(
         text = {
@@ -218,6 +227,9 @@ fun DevicesAccountButton(homeAppVM: HomeAppViewModel,
       },
       dismissButton = { Button(onClick = { structureSnapshotUuid = null }) { Text("Close") } },
     )
+  }
+  if (showLanguagePreference) {
+    LanguagePreferenceDialog(homeAppVM, onDismiss = { showLanguagePreference = false })
   }
 }
 

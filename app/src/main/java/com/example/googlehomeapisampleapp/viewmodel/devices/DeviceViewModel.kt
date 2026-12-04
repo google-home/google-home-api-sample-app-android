@@ -30,7 +30,9 @@ import com.google.home.DeviceTypeFactory
 import com.google.home.HomeDevice
 import com.google.home.Trait
 import com.google.home.TraitFactory
+import com.google.home.annotation.HomeExperimentalApi
 import com.google.home.automation.UnknownDeviceType
+import com.google.home.deleteHistory
 import com.google.home.google.Assistant
 import com.google.home.google.Chime as GoogleChime
 import com.google.home.google.GoogleCameraDevice
@@ -75,16 +77,22 @@ import com.google.home.matter.standard.Thermostat
 import com.google.home.matter.standard.ThermostatDevice
 import com.google.home.matter.standard.WindowCovering
 import com.google.home.matter.standard.WindowCoveringDevice
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 /**
  * Represents a single functional facet (endpoint) of a device in Multifacet mode.
@@ -119,6 +127,15 @@ class DeviceViewModel(val device: HomeDevice) : ViewModel() {
 
   private val _uiEventFlow = MutableSharedFlow<UiEvent>()
   val uiEventFlow: SharedFlow<UiEvent> = _uiEventFlow
+
+  private val _isDeletingHistory = MutableStateFlow(false)
+  val isDeletingHistory: StateFlow<Boolean> = _isDeletingHistory.asStateFlow()
+
+  private val _isDeletingDevice = MutableStateFlow(false)
+  val isDeletingDevice: StateFlow<Boolean> = _isDeletingDevice.asStateFlow()
+
+  private val _historyDeletionResult = MutableStateFlow<HistoryDeletionResult?>(null)
+  val historyDeletionResult: StateFlow<HistoryDeletionResult?> = _historyDeletionResult.asStateFlow()
 
   init {
     // Initialize the connectivity state:
@@ -227,18 +244,46 @@ class DeviceViewModel(val device: HomeDevice) : ViewModel() {
   }
 
   /**
+   * Deletes all recorded event history for this device via `HomeDevice.deleteHistory()`.
+   */
+  @OptIn(HomeExperimentalApi::class)
+  fun deleteDeviceHistory(onSuccess: () -> Unit = {}) {
+    if (_isDeletingHistory.value || _isDeletingDevice.value) return
+    viewModelScope.launch {
+      _isDeletingHistory.value = true
+      try {
+        withTimeout(DELETE_HISTORY_TIMEOUT) { device.deleteHistory() }
+        Log.i("DeviceViewModel", "Deleted device history for ${device.id.id}")
+        onSuccess()
+        _historyDeletionResult.value = HistoryDeletionResult.Success
+      } catch (e: TimeoutCancellationException) {
+        Log.e("DeviceViewModel", "Timed out deleting device history for ${device.id.id}", e)
+        _historyDeletionResult.value = HistoryDeletionResult.Failure("Timed out.")
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Log.e("DeviceViewModel", "Error deleting device history: ${e.message}", e)
+        _historyDeletionResult.value =
+          HistoryDeletionResult.Failure(e.message ?: "Unknown error.")
+      } finally {
+        _isDeletingHistory.value = false
+      }
+    }
+  }
+
+  fun dismissHistoryDeletionResult() {
+    _historyDeletionResult.value = null
+  }
+
+  /**
    * Deletes the device. Checks for decommission eligibility before attempting to delete.
    */
   fun deleteDevice() {
+    if (_isDeletingDevice.value || _isDeletingHistory.value) return
     viewModelScope.launch {
+      _isDeletingDevice.value = true
       try {
-        _uiEventFlow.emit(UiEvent.ShowToast("GHP isMatterDevice: ${device.isMatterDevice}"))
-        _uiEventFlow.emit(UiEvent.ShowToast("GHP isEligible: ${device.checkDecommissionEligibility()}"))
-
         val eligibility = device.checkDecommissionEligibility()
-        Log.e("DeviceViewModel", "GHP isMatterDevice: ${device.isMatterDevice}")
-        Log.e("DeviceViewModel", "GHP Decommission eligibility evaluated: $eligibility")
-
         if (eligibility is DecommissionEligibility.Eligible || eligibility is DecommissionEligibility.EligibleWithSideEffects) {
           device.decommissionDevice()
           _uiEventFlow.emit(UiEvent.ShowToast("Device deleted successfully."))
@@ -247,9 +292,13 @@ class DeviceViewModel(val device: HomeDevice) : ViewModel() {
         } else {
           _uiEventFlow.emit(UiEvent.ShowToast("This device cannot be deleted. It is not eligible for decommissioning."))
         }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         Log.e("DeviceViewModel", "Error deleting device: ${e.message}")
         _uiEventFlow.emit(UiEvent.ShowToast("Error deleting device: ${e.message}"))
+      } finally {
+        _isDeletingDevice.value = false
       }
     }
   }
@@ -449,6 +498,7 @@ class DeviceViewModel(val device: HomeDevice) : ViewModel() {
     // Define the specific VID/PID for your camera
     private const val ONN_CAMERA_VID = 5502
     private const val ONN_CAMERA_PID = 4233
+    private val DELETE_HISTORY_TIMEOUT = 30.seconds
 
     // Map determining which trait value is going to be displayed as status for this device:
     val statusMap: Map<DeviceTypeFactory<out DeviceType>, TraitFactory<out Trait>> = mapOf(
@@ -734,6 +784,11 @@ class DeviceViewModel(val device: HomeDevice) : ViewModel() {
       }
       return status
     }
+  }
+
+  sealed class HistoryDeletionResult {
+    object Success : HistoryDeletionResult()
+    data class Failure(val message: String) : HistoryDeletionResult()
   }
 
   sealed class UiEvent {

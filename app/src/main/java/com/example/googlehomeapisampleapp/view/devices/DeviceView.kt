@@ -32,6 +32,7 @@ import com.example.googlehomeapisampleapp.camera.ActivityZoneView
 import com.example.googlehomeapisampleapp.camera.CameraStreamActions
 import com.example.googlehomeapisampleapp.camera.CameraStreamOptionsState
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -163,9 +165,20 @@ fun DeviceView(homeAppVM: HomeAppViewModel) {
     val name by vm.name.collectAsStateWithLifecycle()
     val deviceTypeName by vm.typeName.collectAsStateWithLifecycle()
     var showRenameDialog by rememberSaveable { mutableStateOf(false) }
+    var showDeleteHistoryDialog by rememberSaveable { mutableStateOf(false) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var showMetaDialog by rememberSaveable { mutableStateOf(false) }
+
+    val isDeletingHistory by vm.isDeletingHistory.collectAsStateWithLifecycle()
+    val isDeletingDevice by vm.isDeletingDevice.collectAsStateWithLifecycle()
+    val historyDeletionResult by vm.historyDeletionResult.collectAsStateWithLifecycle()
+
+    LaunchedEffect(historyDeletionResult) {
+      if (historyDeletionResult != null) {
+        showDeleteHistoryDialog = false
+      }
+    }
 
     val basicInfoUiState by vm.basicInfoUiState.collectAsStateWithLifecycle(initialValue = BasicInformationUiState.Loading)
 
@@ -231,8 +244,19 @@ fun DeviceView(homeAppVM: HomeAppViewModel) {
                 showMenu = false
               }
             )
+            if (isCameraDevice || isDoorbellDevice) {
+              DropdownMenuItem(
+                text = { Text("Delete Device History") },
+                enabled = !isDeletingHistory && !isDeletingDevice,
+                onClick = {
+                  showDeleteHistoryDialog = true
+                  showMenu = false
+                }
+              )
+            }
             DropdownMenuItem(
               text = { Text("Delete Device") },
+              enabled = !isDeletingHistory && !isDeletingDevice,
               onClick = {
                 showDeleteDialog = true
                 showMenu = false
@@ -327,6 +351,8 @@ fun DeviceView(homeAppVM: HomeAppViewModel) {
             val chimeType by cameraVm.externalChimeType.collectAsStateWithLifecycle()
             val installedChimeSounds by cameraVm.installedChimeSounds.collectAsStateWithLifecycle()
             val selectedChimeId by cameraVm.selectedChimeId.collectAsStateWithLifecycle()
+            val quickResponseState by cameraVm.quickResponseState.collectAsStateWithLifecycle()
+            val isPlayingQuickResponse by cameraVm.isPlayingQuickResponse.collectAsStateWithLifecycle()
 
             val cameraTimelineUiState by cameraVm.cameraTimelineUiState.collectAsStateWithLifecycle()
 
@@ -373,6 +399,10 @@ fun DeviceView(homeAppVM: HomeAppViewModel) {
                 chimeType = chimeType,
                 installedChimeSounds = installedChimeSounds,
                 selectedChimeId = selectedChimeId,
+                supportedSpokenLocales = quickResponseState.supportedLocales,
+                activeSpokenLocale = quickResponseState.activeLocale,
+                availableQuickResponses = quickResponseState.availablePhrases,
+                isPlayingQuickResponse = isPlayingQuickResponse,
                 cameraTimelineUiState = cameraTimelineUiState,
                 recordingModeOptions = recordingModeOptions,
                 selectedRecordingModeIndex = selectedRecordingModeIndex,
@@ -410,6 +440,8 @@ fun DeviceView(homeAppVM: HomeAppViewModel) {
                 onToggleChime = { cameraVm.toggleIndoorChime() },
                 onSetChimeType = { selectedType -> cameraVm.setExternalChimeType(selectedType) },
                 onSetSelectedChimeSound = { chimeId -> cameraVm.setSelectedChimeSound(chimeId) },
+                onSetSpokenLocale = { locale -> cameraVm.setActiveSpokenLocale(locale) },
+                onPlayQuickResponse = { phraseType -> cameraVm.playQuickResponse(phraseType) },
                 onRetry = { cameraVm.restartInitialization() },
                 onSurfaceCreated = { cameraVm.onSurfaceCreated(it) },
                 onSurfaceDestroyed = { cameraVm.onSurfaceDestroyed() },
@@ -436,6 +468,55 @@ fun DeviceView(homeAppVM: HomeAppViewModel) {
         text = { OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("Name") }) },
         confirmButton = { TextButton(onClick = { vm.rename(newName); showRenameDialog = false }) { Text("Save") } },
         dismissButton = { TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") } }
+      )
+    }
+
+    if (showDeleteHistoryDialog) {
+      AlertDialog(
+        onDismissRequest = { if (!isDeletingHistory) showDeleteHistoryDialog = false },
+        title = { Text("Delete history?") },
+        text = { Text("This will permanently delete all event history for $name.") },
+        confirmButton = {
+          TextButton(
+            enabled = !isDeletingHistory,
+            onClick = {
+              vm.deleteDeviceHistory(onSuccess = { homeAppVM.refreshHistory() })
+            },
+          ) {
+            if (isDeletingHistory) {
+              CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            } else {
+              Text("Delete", color = MaterialTheme.colorScheme.error)
+            }
+          }
+        },
+        dismissButton = {
+          TextButton(
+            enabled = !isDeletingHistory,
+            onClick = { showDeleteHistoryDialog = false },
+          ) {
+            Text("Cancel")
+          }
+        },
+      )
+    }
+
+    historyDeletionResult?.let { result ->
+      val (title, message) = when (result) {
+        is DeviceViewModel.HistoryDeletionResult.Success ->
+          "History Deleted" to "Successfully deleted device history."
+        is DeviceViewModel.HistoryDeletionResult.Failure ->
+          "Failed to Delete History" to result.message
+      }
+      AlertDialog(
+        onDismissRequest = { vm.dismissHistoryDeletionResult() },
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = {
+          TextButton(onClick = { vm.dismissHistoryDeletionResult() }) {
+            Text("OK")
+          }
+        },
       )
     }
 

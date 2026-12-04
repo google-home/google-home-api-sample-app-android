@@ -43,12 +43,18 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.PersonOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -81,6 +87,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.googlehomeapisampleapp.R
@@ -93,6 +101,7 @@ import com.google.home.google.ZoneManagementTrait
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import coil3.ImageLoader
+import java.util.Locale
 
 /**
  * Holds general camera stream settings, chime traits, timeline, and AI perception state.
@@ -112,6 +121,10 @@ data class CameraStreamOptionsState(
   val chimeType: ChimeTrait.ExternalChimeType = ChimeTrait.ExternalChimeType.Electronic,
   val installedChimeSounds: List<ChimeTrait.ChimeSoundStruct> = emptyList(),
   val selectedChimeId: UByte? = null,
+  val supportedSpokenLocales: List<String> = emptyList(),
+  val activeSpokenLocale: String? = null,
+  val availableQuickResponses: List<String> = emptyList(),
+  val isPlayingQuickResponse: Boolean = false,
   val cameraTimelineUiState: CameraTimelineUiState? = null,
   val recordingModeOptions: List<RecordingModeOption> = emptyList(),
   val selectedRecordingModeIndex: Int? = null,
@@ -149,6 +162,8 @@ data class CameraStreamActions(
   val onToggleChime: () -> Unit = {},
   val onSetChimeType: (ChimeTrait.ExternalChimeType) -> Unit = {},
   val onSetSelectedChimeSound: (UByte) -> Unit = {},
+  val onSetSpokenLocale: (String) -> Unit = {},
+  val onPlayQuickResponse: (String) -> Unit = {},
   val onRetry: () -> Unit = {},
   val onSurfaceCreated: (Surface) -> Unit = {},
   val onSurfaceDestroyed: () -> Unit = {},
@@ -242,14 +257,23 @@ fun CameraStreamView(
         )
       }
 
+      val showQuickResponsesButton =
+        optionsState.availableQuickResponses.isNotEmpty() && isCurrentlyStreaming
       val showTalkbackButton = optionsState.isTalkbackSupported && isCurrentlyStreaming
       val showFloodlightButton = optionsState.isFloodlightSupported && isCurrentlyStreaming
-      if (showTalkbackButton || showFloodlightButton) {
+      if (showQuickResponsesButton || showTalkbackButton || showFloodlightButton) {
         Spacer(modifier = Modifier.height(16.dp))
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)
         ) {
+          if (showQuickResponsesButton) {
+            QuickResponsesOverlay(
+              availablePhrases = optionsState.availableQuickResponses,
+              isPlaying = optionsState.isPlayingQuickResponse,
+              onPlayQuickResponse = actions.onPlayQuickResponse,
+            )
+          }
           if (showTalkbackButton) {
             MicrophoneOverlay(
               isEnabled = optionsState.isTalkbackEnabled,
@@ -530,11 +554,11 @@ fun CameraStreamView(
           }
         }
 
-        // --- DOORBELL CHIME ---
+        // --- DOORBELL SETTINGS ---
         if (optionsState.isDoorbell) {
           HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
           Text(
-            "Indoor Chime Settings",
+            stringResource(R.string.doorbell_settings),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -646,7 +670,128 @@ fun CameraStreamView(
               }
             )
           }
+
+          // Language the doorbell uses when playing quick responses.
+          if (optionsState.supportedSpokenLocales.isNotEmpty()) {
+            var showSpokenLocaleMenu by rememberSaveable { mutableStateOf(false) }
+            val localeOptions = remember(
+              optionsState.supportedSpokenLocales,
+              optionsState.activeSpokenLocale
+            ) {
+              // De-duplicate by display name, preferring the active locale if two tags collide.
+              optionsState.supportedSpokenLocales
+                .groupBy { spokenLocaleName(it) }
+                .map { (displayName, locales) ->
+                  val representative =
+                    locales.firstOrNull { isSameLocale(it, optionsState.activeSpokenLocale) }
+                      ?: locales.first()
+                  representative to displayName
+                }
+            }
+            ListItem(
+              headlineContent = { Text(stringResource(R.string.doorbell_spoken_language)) },
+              supportingContent = {
+                Text(
+                  optionsState.activeSpokenLocale
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { spokenLocaleName(it) }
+                    ?: stringResource(R.string.doorbell_spoken_language_unknown)
+                )
+              },
+              modifier = Modifier.clickable { showSpokenLocaleMenu = true },
+              trailingContent = {
+                Box {
+                  Icon(Icons.Default.ChevronRight, null)
+
+                  DropdownMenu(
+                    expanded = showSpokenLocaleMenu,
+                    onDismissRequest = { showSpokenLocaleMenu = false }
+                  ) {
+                    localeOptions.forEach { (locale, displayName) ->
+                      val isSelected = isSameLocale(locale, optionsState.activeSpokenLocale)
+                      DropdownMenuItem(
+                        text = { Text(displayName) },
+                        trailingIcon = if (isSelected) {
+                          { Icon(Icons.Default.Check, contentDescription = null) }
+                        } else {
+                          null
+                        },
+                        onClick = {
+                          actions.onSetSpokenLocale(locale)
+                          showSpokenLocaleMenu = false
+                        }
+                      )
+                    }
+                  }
+                }
+              }
+            )
+          }
         }
+      }
+    }
+  }
+}
+
+/** Returns a display name for a doorbell locale, which may use "en_US" rather than "en-US". */
+private fun spokenLocaleName(locale: String): String =
+  Locale.forLanguageTag(locale.replace('_', '-')).displayName.ifEmpty { locale }
+
+private fun isSameLocale(a: String, b: String?): Boolean =
+  b != null && a.replace('_', '-').equals(b.replace('_', '-'), ignoreCase = true)
+
+@Composable
+fun QuickResponsesOverlay(
+  availablePhrases: List<String>,
+  isPlaying: Boolean,
+  onPlayQuickResponse: (String) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var expanded by rememberSaveable { mutableStateOf(false) }
+  val description = stringResource(R.string.doorbell_quick_responses)
+  Box(modifier = modifier) {
+    FloatingActionButton(
+      onClick = { if (!isPlaying) expanded = true },
+      shape = CircleShape,
+      modifier = Modifier.semantics { contentDescription = description },
+    ) {
+      if (isPlaying) {
+        CircularProgressIndicator(
+          modifier = Modifier.size(24.dp),
+          strokeWidth = 2.dp,
+        )
+      } else {
+        Icon(
+          imageVector = Icons.Default.ChatBubble,
+          contentDescription = null,
+        )
+      }
+    }
+    DropdownMenu(
+      expanded = expanded && !isPlaying,
+      onDismissRequest = { expanded = false },
+    ) {
+      availablePhrases.forEach { phrase ->
+        val (label, icon) = when (phrase) {
+          "noOneAvailable" ->
+            stringResource(R.string.doorbell_quick_response_no_one_available) to
+              Icons.Default.PersonOff
+          "leavePackage" ->
+            stringResource(R.string.doorbell_quick_response_leave_package) to
+              Icons.Default.Inventory2
+          "comingNow" ->
+            stringResource(R.string.doorbell_quick_response_coming_now) to
+              Icons.AutoMirrored.Filled.DirectionsWalk
+          else -> phrase to Icons.Default.ChatBubbleOutline
+        }
+        DropdownMenuItem(
+          text = { Text(label) },
+          leadingIcon = { Icon(imageVector = icon, contentDescription = null) },
+          onClick = {
+            expanded = false
+            onPlayQuickResponse(phrase)
+          },
+        )
       }
     }
   }

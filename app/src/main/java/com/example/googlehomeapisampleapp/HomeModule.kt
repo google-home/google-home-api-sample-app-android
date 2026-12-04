@@ -45,8 +45,10 @@ import com.google.home.google.GoogleCameraDevice
 import com.google.home.google.GoogleDisplayDevice
 import com.google.home.google.GoogleDoorbellDevice
 import com.google.home.google.GoogleTVDevice
+import com.google.home.google.HomeHistory
 import com.google.home.google.MediaActivityState
 import com.google.home.google.Notification
+import com.google.home.google.PresetMessage
 import com.google.home.google.PushAvStreamTransport
 import com.google.home.google.RecordingMode
 import com.google.home.google.SearchableHome
@@ -74,6 +76,7 @@ import com.google.home.matter.standard.GenericSwitchDevice
 import com.google.home.matter.standard.IlluminanceMeasurement
 import com.google.home.matter.standard.LevelControl
 import com.google.home.matter.standard.LightSensorDevice
+import com.google.home.matter.standard.LocalizationConfiguration
 import com.google.home.matter.standard.MediaInput
 import com.google.home.matter.standard.MediaPlayback
 import com.google.home.matter.standard.OccupancySensing
@@ -182,8 +185,10 @@ listOf(
       FaceLibrary,
       FanControl,
       GoogleChime,
+      HomeHistory,
       IlluminanceMeasurement,
       LevelControl,
+      LocalizationConfiguration,
       MediaActivityState,
       MediaInput,
       MediaPlayback,
@@ -191,6 +196,7 @@ listOf(
       OccupancySensing,
       OnOff,
       OtaSoftwareUpdateRequestor,
+      PresetMessage,
       PushAvStreamTransport,
       RecordingMode,
       SearchableHome,

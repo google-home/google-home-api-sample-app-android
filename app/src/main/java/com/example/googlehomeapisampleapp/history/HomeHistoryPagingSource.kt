@@ -31,7 +31,6 @@ class HomeHistoryPagingSource private constructor(
     private val historyManager: HistoryManager,
     private val historyFilters: List<HistoryFilter>,
 ) : PagingSource<HistoryItemsPage.Success, HistoryItem>() {
-    private var currentPage: HistoryItemsPage.Success? = null
     @OptIn(HomeExperimentalApi::class)
     override suspend fun load(
         params: LoadParams<HistoryItemsPage.Success>
@@ -49,7 +48,6 @@ class HomeHistoryPagingSource private constructor(
             when (response) {
                 is HistoryItemsPage.Success -> {
                     Log.i(TAG, "Success fetching history page!")
-                    currentPage = response
                     LoadResult.Page(
                         data = response.result,
                         prevKey = null, // Forward paging only
@@ -68,7 +66,8 @@ class HomeHistoryPagingSource private constructor(
         }
     }
     override fun getRefreshKey(state: PagingState<HistoryItemsPage.Success, HistoryItem>): HistoryItemsPage.Success? {
-        return currentPage
+        // Forward-only pagination: always reload from the first page on invalidation/refresh.
+        return null
     }
     class Builder(private val historyManager: HistoryManager) {
         private val historyFilters: MutableList<HistoryFilter> = mutableListOf()

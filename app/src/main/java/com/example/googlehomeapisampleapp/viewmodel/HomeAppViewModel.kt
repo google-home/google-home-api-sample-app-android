@@ -39,6 +39,7 @@ import com.example.googlehomeapisampleapp.HomeApp
 import com.example.googlehomeapisampleapp.HomeModule_ProvideSupportedTraitsFactory
 import com.example.googlehomeapisampleapp.MainActivity
 import com.example.googlehomeapisampleapp.cloudlinking.CurrentStructureRepository
+import com.example.googlehomeapisampleapp.history.HistoryDeletionType
 import com.example.googlehomeapisampleapp.history.HistoryDeviceTypeFilter
 import com.example.googlehomeapisampleapp.history.HistoryEventUi
 import com.example.googlehomeapisampleapp.history.HistoryUiDataModel
@@ -58,7 +59,9 @@ import com.example.googlehomeapisampleapp.viewmodel.structures.StructureViewMode
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.home.HistoryFilter
+import com.google.home.HomeBrief
 import com.google.home.HomeBriefsPage
+import com.google.home.HomeException
 import com.google.home.Structure
 import com.google.home.featureConsentStatus
 import com.google.home.ConsentStatus
@@ -93,6 +96,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -116,6 +120,8 @@ import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -141,6 +147,12 @@ class HomeAppViewModel(
     const val TAG = "HomeAppViewModel"
     private const val FEATURE_PRESENCE_SENSING_NAME = "FEATURE_PRESENCE_SENSING"
     private const val FEATURE_PRESENCE_SENSING_ID = 3L
+    // The Home SDK does not expose a string constant for
+    // AreaAttendanceStateTrait.AttendanceStateChangeEvent, and Structure.deleteHistory() requires
+    // a non-empty list of event type IDs (passing emptyList() always fails validation).
+    private val PRESENCE_HISTORY_EVENT_TYPE_IDS =
+      listOf("home.platform.traits.AreaAttendanceStateTrait.AttendanceStateChangeEvent")
+    private val DELETE_HISTORY_TIMEOUT = 30.seconds
     private const val OTA_TIMEOUT_MILLIS = 20 * 60 * 1000L
   }
 
@@ -167,6 +179,74 @@ class HomeAppViewModel(
 
   fun setMultifacetEnabled(enabled: Boolean) {
     _isMultifacetEnabled.value = enabled
+  }
+
+  /**
+   * The locale last read from or set on `HomeClient` as a BCP-47 tag (for example, "en-US"), or
+   * null if none is set. The SDK uses it for Google-hosted flows such as the permissions UI, the
+   * cloud uses the saved locale to translate camera event captions, and this app uses it to pick
+   * the matching Home Brief text.
+   */
+  private val _appLocale = MutableStateFlow<String?>(null)
+  val appLocale: StateFlow<String?> = _appLocale.asStateFlow()
+
+  private var setLocaleJob: Job? = null
+  private val setLocaleMutex = Mutex()
+
+  /**
+   * Re-reads the locale from `HomeClient.getLocale()`, unless a [setAppLocale] save is in flight
+   * (so concurrent refreshes do not overwrite the optimistic selection with the previous value).
+   *
+   * Note: Once the user is signed in, the SDK starts syncing the cloud-saved locale asynchronously
+   * on the first `getLocale()`/`setLocale()` call and does not expose a sync-completion callback,
+   * so on cold start this may briefly read `null` or a stale value until the next refresh (e.g.
+   * opening the History tab or language dialog).
+   */
+  fun refreshAppLocale() {
+    if (setLocaleJob?.isActive == true) return
+    readAppLocaleFromSdk()
+  }
+
+  private fun readAppLocaleFromSdk() {
+    _appLocale.value =
+      try {
+        homeApp.homeClient.getLocale()
+      } catch (e: HomeException) {
+        Log.w(TAG, "Failed to get locale", e)
+        null
+      }
+  }
+
+  /**
+   * Sets the locale with `HomeClient.setLocale()`. When the user is signed in and a structure is
+   * available, the SDK also saves it to the cloud for this user and app.
+   */
+  fun setAppLocale(locale: String) {
+    if (locale.equals(_appLocale.value, ignoreCase = true)) return
+    _appLocale.value = locale
+    setLocaleJob?.cancel()
+    setLocaleJob =
+      viewModelScope.launch {
+        try {
+          setLocaleMutex.withLock {
+            homeApp.homeClient.setLocale(locale)
+            ensureActive()
+            Log.i(TAG, "Updated locale to: $locale")
+            readAppLocaleFromSdk()
+            // Reload history now that the new locale is saved; homeBriefs re-maps reactively from
+            // _rawHomeBriefs and appLocale.
+            refreshHistory()
+          }
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          ensureActive()
+          Log.e(TAG, "Failed to set locale", e)
+          MainActivity.showError(this@HomeAppViewModel, "Failed to set language: ${e.message}")
+          // If saving fails, the SDK keeps its previous locale, so re-read it.
+          readAppLocaleFromSdk()
+        }
+      }
   }
 
   // OTA Screen State Management
@@ -354,14 +434,30 @@ class HomeAppViewModel(
     }
   }
 
+  @OptIn(HomeExperimentalApi::class)
   fun deleteSelectedStructureHistory() {
     val structure = selectedStructureVM.value?.structure ?: return
     viewModelScope.launch {
       try {
-        structure.deleteHistory(emptyList())
-        Log.d("HomeAppViewModel", "Successfully deleted structure history")
+        withTimeout(DELETE_HISTORY_TIMEOUT) {
+          structure.deleteHistory(PRESENCE_HISTORY_EVENT_TYPE_IDS)
+        }
+        Log.d(TAG, "Successfully deleted presence history")
+        refreshHistory()
+      } catch (e: TimeoutCancellationException) {
+        Log.e(TAG, "Timed out deleting presence history", e)
+        MainActivity.showError(
+          this@HomeAppViewModel,
+          "Failed to delete presence history: Timed out.",
+        )
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
-        Log.e("HomeAppViewModel", "Error deleting structure history: ${e.message}", e)
+        Log.e(TAG, "Error deleting presence history: ${e.message}", e)
+        MainActivity.showError(
+          this@HomeAppViewModel,
+          "Failed to delete presence history: ${e.message}",
+        )
       }
     }
   }
@@ -422,8 +518,15 @@ class HomeAppViewModel(
 
   // HomeBriefs state
   /** The latest fetched list of Home Briefs for the selected structure. */
-  private val _homeBriefs = MutableStateFlow<List<HistoryUiDataModel.HomeBriefEvent>>(emptyList())
-  val homeBriefs: StateFlow<List<HistoryUiDataModel.HomeBriefEvent>> = _homeBriefs.asStateFlow()
+  @OptIn(HomeExperimentalApi::class)
+  private val _rawHomeBriefs = MutableStateFlow<List<HomeBrief>>(emptyList())
+
+  @OptIn(HomeExperimentalApi::class)
+  val homeBriefs: StateFlow<List<HistoryUiDataModel.HomeBriefEvent>> =
+    combine(_rawHomeBriefs, appLocale) { briefs, locale ->
+        briefs.map { it.toUiDataModel(locale) }
+      }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
   /** True while a [loadHomeBriefs] fetch is in progress. */
   private val _homeBriefsLoading = MutableStateFlow(false)
@@ -431,6 +534,13 @@ class HomeAppViewModel(
 
   private val _selectedDeviceTypeFilter = MutableStateFlow(HistoryDeviceTypeFilter.All)
   val selectedDeviceTypeFilter: StateFlow<HistoryDeviceTypeFilter> = _selectedDeviceTypeFilter.asStateFlow()
+
+  @Volatile
+  private var currentHistoryPagingSource: HomeHistoryPagingSource? = null
+
+  fun refreshHistory() {
+    currentHistoryPagingSource?.invalidate()
+  }
 
   fun selectDeviceTypeFilter(filter: HistoryDeviceTypeFilter) {
     _selectedDeviceTypeFilter.value = filter
@@ -446,6 +556,7 @@ class HomeAppViewModel(
         HistoryQueryState(structureId, deviceId, deviceTypeFilter)
       }
       .flatMapLatest { queryState ->
+        currentHistoryPagingSource = null
         val structureId = queryState.structureId
         val deviceId = queryState.deviceId
         val deviceTypeFilter = queryState.deviceTypeFilter
@@ -466,7 +577,7 @@ class HomeAppViewModel(
             // 3. Apply API-side filters (by device ID or category filter)
             deviceId?.let { builder.addHistoryFilters(HistoryFilter.id(it)) }
             activeFilter.toApiFilter()?.let { builder.addHistoryFilters(it) }
-            builder.build()
+            builder.build().also { currentHistoryPagingSource = it }
           }
           .flow
           .map { pagingData ->
@@ -478,7 +589,10 @@ class HomeAppViewModel(
               .filter { uiModel ->
                 when (activeFilter) {
                   HistoryDeviceTypeFilter.All -> true
-                  HistoryDeviceTypeFilter.Camera -> uiModel is HistoryUiDataModel.CameraEvent
+                  HistoryDeviceTypeFilter.Camera ->
+                    uiModel is HistoryUiDataModel.CameraEvent ||
+                    (uiModel is HistoryUiDataModel.HistoryDeletionEvent &&
+                      uiModel.deletionType == HistoryDeletionType.CAMERA)
                   HistoryDeviceTypeFilter.DoorLock -> uiModel is HistoryUiDataModel.DoorLockEvent
                   HistoryDeviceTypeFilter.Thermostat ->
                     uiModel is HistoryUiDataModel.ThermostatStateChange ||
@@ -648,6 +762,9 @@ class HomeAppViewModel(
         }
       } else if (structureVMList.isNotEmpty()) {
         currentStructureRepository.setSelectedStructure(structureVMList.first())
+        // Re-read the locale now that the user is signed in. This also starts the SDK's cloud
+        // sync, which can update the locale shortly afterwards.
+        refreshAppLocale()
         // Load HomeBriefs once the first structure is available
         loadHomeBriefs()
       }
@@ -1127,8 +1244,11 @@ class HomeAppViewModel(
         Log.d(TAG, "loadHomeBriefs: manager obtained, calling getHomeBriefs()")
         when (val page = manager.getHomeBriefs()) {
           is HomeBriefsPage.Success -> {
-            _homeBriefs.value = page.result.map { it.toUiDataModel() }
-            Log.d(TAG, "loadHomeBriefs: loaded ${_homeBriefs.value.size} briefs")
+            // Re-read the locale in case the SDK's asynchronous cloud sync completed after initial
+            // structure selection (best-effort; may still be stale if sync has not finished yet).
+            refreshAppLocale()
+            _rawHomeBriefs.value = page.result
+            Log.d(TAG, "loadHomeBriefs: loaded ${page.result.size} briefs")
           }
           is HomeBriefsPage.Error -> {
             // Non-fatal: HomeBriefs is an enhancement on top of camera history.

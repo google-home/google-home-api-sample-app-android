@@ -100,4 +100,20 @@
   <string name="activity_zone_unnamed">Zone %1$d</string>
   <string name="activity_zone_nav_back">Navigate back to camera</string>
   <string name="activity_zone_canvas_desc">Camera snapshot canvas</string>
+
+  <!-- Language Preference -->
+  <string name="language_preference_title">Language Preference</string>
+  <!-- %1$s is the language name (e.g. Japanese (Japan)), %2$s is its BCP-47 tag (e.g. ja-JP). -->
+  <string name="language_preference_option">%1$s (%2$s)</string>
+  <string name="language_preference_unset">No language set. Google-hosted screens use the app or device language.</string>
+  <string name="language_preference_done">Done</string>
+
+  <!-- Doorbell -->
+  <string name="doorbell_settings">Doorbell and Chime Settings</string>
+  <string name="doorbell_spoken_language">Spoken Quick Response Language</string>
+  <string name="doorbell_spoken_language_unknown">Unknown</string>
+  <string name="doorbell_quick_responses">Quick responses</string>
+  <string name="doorbell_quick_response_no_one_available">No one is available</string>
+  <string name="doorbell_quick_response_leave_package">You can just leave it</string>
+  <string name="doorbell_quick_response_coming_now">We\'ll be right there</string>
 </resources>
