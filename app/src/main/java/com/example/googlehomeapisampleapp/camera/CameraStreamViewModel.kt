@@ -40,6 +40,7 @@ import com.example.googlehomeapisampleapp.camera.timeline.CameraTimelinePresente
 import com.example.googlehomeapisampleapp.camera.timeline.CameraTimelineUiState
 import com.example.googlehomeapisampleapp.doorbell.DoorbellChimeController
 import com.example.googlehomeapisampleapp.doorbell.DoorbellChimeControllerFactory
+import com.example.googlehomeapisampleapp.doorbell.QuickResponseState
 import com.google.home.HomeDevice
 import com.google.home.google.ChimeTrait
 import com.google.home.google.GoogleDoorbellDevice
@@ -169,6 +170,19 @@ open class CameraStreamViewModel @Inject internal constructor(
     _doorbellChimeController
       .flatMapLatest { it?.selectedChimeId ?: flowOf(null) }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), null)
+
+  @OptIn(ExperimentalCoroutinesApi::class)
+  val quickResponseState: StateFlow<QuickResponseState> =
+    _doorbellChimeController
+      .flatMapLatest { it?.quickResponseState ?: flowOf(QuickResponseState()) }
+      .stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS),
+        QuickResponseState()
+      )
+
+  private val _isPlayingQuickResponse = MutableStateFlow(false)
+  val isPlayingQuickResponse: StateFlow<Boolean> = _isPlayingQuickResponse.asStateFlow()
 
   // Recording mode controller
   private val _recordingModeController = MutableStateFlow<RecordingModeController?>(null)
@@ -926,9 +940,42 @@ open class CameraStreamViewModel @Inject internal constructor(
     }
   }
 
+  fun setActiveSpokenLocale(locale: String) {
+    val controller = _doorbellChimeController.value ?: return
+    viewModelScope.launch {
+      Log.d(TAG, "Setting spoken quick response language to: $locale")
+      if (!controller.setActiveSpokenLocale(locale)) {
+        _uiMessage.emit("Failed to update spoken quick response language")
+      }
+    }
+  }
+
+  fun playQuickResponse(phraseType: String) {
+    val controller = _doorbellChimeController.value ?: return
+    if (_isPlayingQuickResponse.value) return
+    viewModelScope.launch {
+      _isPlayingQuickResponse.value = true
+      try {
+        Log.d(TAG, "Playing quick response: $phraseType")
+        val sent =
+          withTimeoutOrNull(QUICK_RESPONSE_TIMEOUT_MS) {
+            controller.playQuickResponse(phraseType)
+          } == true
+        if (sent) {
+          _uiMessage.emit("Quick response sent")
+        } else {
+          _uiMessage.emit("Failed to play quick response")
+        }
+      } finally {
+        _isPlayingQuickResponse.value = false
+      }
+    }
+  }
+
   companion object {
     private const val TAG = "CameraStreamViewModel"
     private const val TOGGLE_WAIT_TIME = 4000L
+    private const val QUICK_RESPONSE_TIMEOUT_MS = 10_000L
     private const val FLOW_STOP_TIMEOUT_MS = 5000L
     private val zoneNameRegex = Regex("""^Zone\s+(\d+)$""", RegexOption.IGNORE_CASE)
   }

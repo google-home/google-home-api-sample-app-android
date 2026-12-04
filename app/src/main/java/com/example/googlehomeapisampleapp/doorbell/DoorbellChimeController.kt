@@ -21,10 +21,21 @@ import com.google.home.google.Chime
 import com.google.home.google.ChimeThemes
 import com.google.home.google.ChimeTrait
 import com.google.home.google.GoogleDoorbellDevice
+import com.google.home.google.PresetMessage
+import com.google.home.matter.standard.LocalizationConfiguration
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transform
+
+/** Spoken quick response language and preset phrases for a doorbell. */
+data class QuickResponseState(
+    val supportedLocales: List<String> = emptyList(),
+    val activeLocale: String? = null,
+    val availablePhrases: List<String> = emptyList(),
+)
 
 interface DoorbellChimeController {
     val isChimeEnabled: Flow<Boolean>
@@ -36,6 +47,12 @@ interface DoorbellChimeController {
     suspend fun setExternalChimeType(type: ChimeTrait.ExternalChimeType): Boolean
     suspend fun setSelectedChimeSound(chimeId: UByte): Boolean
     suspend fun getAvailableThemes(): List<String>
+
+    // Spoken quick response language (Matter LocalizationConfiguration) and preset phrases
+    // (Google PresetMessage).
+    val quickResponseState: Flow<QuickResponseState>
+    suspend fun setActiveSpokenLocale(locale: String): Boolean
+    suspend fun playQuickResponse(phraseType: String): Boolean
 }
 
 /**
@@ -161,6 +178,63 @@ class DoorbellChimeControllerImpl(private val device: HomeDevice) : DoorbellChim
         } catch (e: Exception) {
             Log.e(TAG, "Failed to fetch themes", e)
             emptyList()
+        }
+    }
+
+    override val quickResponseState: Flow<QuickResponseState> = device.type(GoogleDoorbellDevice)
+        .map { doorbell ->
+            val localization = doorbell.trait(LocalizationConfiguration)
+            val presetMessage = doorbell.trait(PresetMessage)
+            QuickResponseState(
+                supportedLocales = localization?.supportedLocales ?: emptyList(),
+                activeLocale = localization?.activeLocale,
+                availablePhrases =
+                    presetMessage?.availablePhraseTypes?.map { it.phraseType } ?: emptyList(),
+            )
+        }
+        .distinctUntilChanged()
+
+    /**
+     * Sets the spoken quick response language. Pass a value from
+     * [QuickResponseState.supportedLocales] unchanged; these locales may use the legacy underscore
+     * format (for example, "en_US") rather than BCP-47 ("en-US").
+     */
+    override suspend fun setActiveSpokenLocale(locale: String): Boolean {
+        return try {
+            val doorbell = device.type(GoogleDoorbellDevice).first()
+            val trait = doorbell.trait(LocalizationConfiguration) ?: return false
+            if (trait.supports(LocalizationConfiguration.Attribute.activeLocale)) {
+                trait.update { setActiveLocale(locale) }
+                true
+            } else {
+                Log.w(TAG, "Hardware does not support changing activeLocale.")
+                false
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Error setting spoken language", e)
+            false
+        }
+    }
+
+    /** Plays a preset quick response message on the doorbell speaker. */
+    override suspend fun playQuickResponse(phraseType: String): Boolean {
+        return try {
+            val doorbell = device.type(GoogleDoorbellDevice).first()
+            val trait = doorbell.trait(PresetMessage) ?: return false
+            if (trait.supports(PresetMessage.Command.PlayPresetMessage)) {
+                trait.playPresetMessage(phraseType)
+                true
+            } else {
+                Log.w(TAG, "Hardware does not support playPresetMessage.")
+                false
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Error playing quick response: $phraseType", e)
+            false
         }
     }
 }

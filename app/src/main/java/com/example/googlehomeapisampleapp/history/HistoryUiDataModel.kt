@@ -26,6 +26,7 @@ import com.google.home.google.CameraHistory
 import com.google.home.google.CameraHistoryTrait
 import com.google.home.google.ExtendedThermostat
 import com.google.home.google.ExtendedThermostatTrait
+import com.google.home.google.HomeHistory
 import com.google.home.matter.standard.DoorLock
 import com.google.home.matter.standard.DoorLockTrait
 import com.google.home.matter.standard.Thermostat
@@ -33,6 +34,7 @@ import com.google.home.matter.standard.ThermostatTrait
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 sealed interface HistoryUiDataModel : HistoryEventUi {
     val eventId: String
@@ -78,6 +80,14 @@ sealed interface HistoryUiDataModel : HistoryEventUi {
         val mediaUrl: MediaUrl,
         val deviceId: String,
         val shortCaption: String? = null,
+    ) : HistoryUiDataModel
+
+    data class HistoryDeletionEvent(
+        override val eventId: String,
+        override val timestamp: Instant,
+        override val entityName: String,
+        val eventTitle: String,
+        val deletionType: HistoryDeletionType,
     ) : HistoryUiDataModel
 
     data class DoorLockEvent(
@@ -168,6 +178,11 @@ sealed interface HistoryUiDataModel : HistoryEventUi {
     }
 }
 
+enum class HistoryDeletionType {
+    CAMERA,
+    PRESENCE,
+}
+
 enum class HistoryDeviceTypeFilter(val label: String) {
     All("All"),
     Camera("Cameras"),
@@ -179,6 +194,7 @@ fun HistoryDeviceTypeFilter.toApiFilter(): HistoryFilter? = when (this) {
     HistoryDeviceTypeFilter.All -> null
     HistoryDeviceTypeFilter.Camera -> {
         HistoryFilter.event(CameraHistory.HistoryItemEvent.Companion)
+            .OR(HistoryFilter.event(CameraHistory.CameraHistoryDeletionEvent.Companion))
             .OR(HistoryFilter.trait(CameraHistory.Companion))
     }
     HistoryDeviceTypeFilter.DoorLock -> {
@@ -215,21 +231,60 @@ fun BasicCameraEventDetails.toUiModel() = HomeBriefCameraEvent(
     thumbnailUrl = thumbnailUrl,
 )
 
-/** Maps a SDK [HomeBrief] to [HistoryUiDataModel.HomeBriefEvent]. */
+/**
+ * Returns the item whose BCP-47 language tag best matches [locale], or `null` if [locale] is
+ * null/empty or nothing matches.
+ *
+ * Matching order:
+ * 1. Case-insensitive exact BCP-47 tag match (e.g. `"en-US"` matches `"en-us"`).
+ * 2. Same parsed language and script subtags, skipped when [locale] has no valid language subtag
+ *    (e.g. `"ja"` matches `"ja-JP"` and `"fr-CA"` falls back to `"fr-FR"`, while a malformed tag
+ *    like `"en_US"` returns `null`).
+ *
+ * Note: The second pass compares [Locale.getScript] as raw strings without script inference (so
+ * `"zh-TW"` does not match `"zh-Hant-TW"`, and `"zh-HK"` matches `"zh-CN"`). This is intended for
+ * the currently supported SDK locale list, none of which differentiate scripts.
+ */
+private fun <T> List<T>.bestMatchForLocale(locale: String?, languageTag: (T) -> String): T? {
+    if (locale.isNullOrEmpty()) return null
+    val target = Locale.forLanguageTag(locale)
+    return firstOrNull { languageTag(it).equals(locale, ignoreCase = true) }
+        ?: target.language.takeIf { it.isNotEmpty() }?.let { language ->
+            firstOrNull {
+                val candidate = Locale.forLanguageTag(languageTag(it))
+                // Raw script comparison is sufficient for the currently supported locale list only.
+                candidate.language == language && candidate.script == target.script
+            }
+        }
+}
+
+/**
+ * Maps a SDK [HomeBrief] to [HistoryUiDataModel.HomeBriefEvent], using the body that matches
+ * [locale] (the app's SDK locale from `HomeClient.getLocale()`), falling back to the deprecated
+ * `body` (or the first non-empty localized body if `body` is empty).
+ */
 @OptIn(HomeExperimentalApi::class)
-fun HomeBrief.toUiDataModel() = HistoryUiDataModel.HomeBriefEvent(
-    briefId = id.id,
-    body = body,
-    generateTime = generateTime,
-    keyCameraEvents = keyCameraEvents.map { it.toUiModel() },
-)
+fun HomeBrief.toUiDataModel(locale: String?): HistoryUiDataModel.HomeBriefEvent {
+    val nonEmptyBodies = localizedBodies.filter { it.text.isNotEmpty() }
+    return HistoryUiDataModel.HomeBriefEvent(
+        briefId = id.id,
+        body = nonEmptyBodies.bestMatchForLocale(locale) { it.languageCode }?.text
+            ?: body.ifEmpty { nonEmptyBodies.firstOrNull()?.text.orEmpty() },
+        generateTime = generateTime,
+        keyCameraEvents = keyCameraEvents.map { it.toUiModel() },
+    )
+}
 
 /**
  * Shared subtitle formatting used in both HistoryView and HistoryVideoPlayerScreen.
  * Centralising here avoids duplicating the "\u2022" separator pattern across composables.
  */
 val HistoryUiDataModel.displaySubtitle: String
-    get() = "${timestamp.formatToTime()} \u2022 $entityName"
+    get() = if (entityName.isNotBlank()) {
+        "${timestamp.formatToTime()} \u2022 $entityName"
+    } else {
+        timestamp.formatToTime()
+    }
 
 /**
  * UI representation of media URLs associated with a camera history event.
@@ -490,6 +545,21 @@ fun HistoryItem.toUiDataModel(): HistoryUiDataModel {
     val event = this.event
     return when (event) {
         is CameraHistory.HistoryItemEvent -> handleCameraEvent(this, event)
+        is CameraHistory.CameraHistoryDeletionEvent -> HistoryUiDataModel.HistoryDeletionEvent(
+            eventId = id.id,
+            timestamp = timestamp,
+            entityName = entityName.ifBlank { "Camera" },
+            eventTitle = "Camera history deleted",
+            deletionType = HistoryDeletionType.CAMERA,
+        )
+        is HomeHistory.PresenceHistoryDeletionEvent -> HistoryUiDataModel.HistoryDeletionEvent(
+            eventId = id.id,
+            timestamp = timestamp,
+            // Structure-level event has no device source; omit entityName in subtitle.
+            entityName = "",
+            eventTitle = "Presence history deleted",
+            deletionType = HistoryDeletionType.PRESENCE,
+        )
         // Discrete Matter events emitted by native Matter locks
         is DoorLock.LockOperationEvent,
         is DoorLock.LockOperationErrorEvent,

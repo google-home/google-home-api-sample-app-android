@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Doorbell
 import androidx.compose.material.icons.outlined.History
@@ -300,6 +301,7 @@ fun HistoryList(
                             onClick = { onEventSelected(item) },
                         )
                     }
+                    is HistoryUiDataModel.HistoryDeletionEvent,
                     is HistoryUiDataModel.DoorLockEvent,
                     is HistoryUiDataModel.StateChangeUiModel,
                     is HistoryUiDataModel.DefaultEvent -> {
@@ -405,6 +407,9 @@ private fun getEventMetadata(model: HistoryUiDataModel): HistoryEventMetadata {
             // Prioritize shortCaption over generic event label
             val title = model.shortCaption?.takeIf { it.isNotBlank() } ?: defaultTitleIcon.first
             HistoryEventMetadata(title, defaultTitleIcon.second)
+        }
+        is HistoryUiDataModel.HistoryDeletionEvent -> {
+            HistoryEventMetadata(model.eventTitle, Icons.Outlined.Delete)
         }
         is HistoryUiDataModel.DoorLockEvent -> {
             val icon = if (model.isUnlock) Icons.Outlined.LockOpen else Icons.Outlined.Lock
