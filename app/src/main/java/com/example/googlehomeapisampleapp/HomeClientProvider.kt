@@ -82,7 +82,7 @@ constructor(
         coroutineContext = Dispatchers.IO,
         factoryRegistry = factoryRegistry,
         serverClientId = serverClientId,
-        homePlatformScope = HomeConfig.HomePlatformScope.HOME_PLATFORM_SCOPE_VERSION_1,
+        homePlatformScope = HomeConfig.HomePlatformScope.HOME_PLATFORM_SCOPE_VERSION_2,
       )
     Log.d(TAG, "switchAccount: config.homePlatformScope: ${config.homePlatformScope}")
     Log.i(TAG, "AccountManager switching account to $userId")
